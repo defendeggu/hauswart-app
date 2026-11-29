@@ -3,12 +3,12 @@
 -- Unverifiziert ohne lokale Supabase-Instanz (siehe entries_rls_test.sql).
 
 BEGIN;
-SELECT plan(10);
+SELECT plan(13);
 
 CREATE TEMPORARY TABLE test_ids (key text PRIMARY KEY, val uuid NOT NULL DEFAULT gen_random_uuid());
 INSERT INTO test_ids (key) VALUES
   ('family_a'), ('family_b'), ('user_a'), ('activity_stunden'),
-  ('activity_franken'), ('activity_nur_a'), ('period_offen'), ('period_zu');
+  ('activity_franken'), ('activity_nur_a'), ('period_offen'), ('period_zu'), ('period_alt');
 
 CREATE FUNCTION pg_temp.id(p_key text) RETURNS uuid AS $$
   SELECT val FROM test_ids WHERE key = p_key;
@@ -38,7 +38,8 @@ INSERT INTO public.activities (id, name, einheit, bemerkung_pflicht, nur_familie
 
 INSERT INTO public.periods (id, name, typ, von, bis, stundensatz_chf, status) VALUES
   (pg_temp.id('period_offen'), 'Test-Periode-Offen', 'quartal', current_date - 10, current_date + 80, 30, 'offen'),
-  (pg_temp.id('period_zu'), 'Test-Periode-Zu', 'quartal', current_date - 100, current_date - 11, 30, 'abgeschlossen');
+  (pg_temp.id('period_zu'), 'Test-Periode-Zu', 'quartal', current_date - 100, current_date - 11, 30, 'abgeschlossen'),
+  (pg_temp.id('period_alt'), 'Test-Periode-Alt', 'quartal', current_date - 200, current_date - 101, 30, 'abgeschlossen');
 
 -- 1. Stunden-Tätigkeit mit Betrag statt Dauer wird abgelehnt.
 SELECT throws_ok(
@@ -136,6 +137,35 @@ SELECT is(
    ORDER BY id DESC LIMIT 1),
   'Nachtrag einer Familie',
   'die Begründung fürs Wiederöffnen steht im Audit-Log'
+);
+
+-- 11. Zahlung für eine offene Periode wird abgelehnt.
+SELECT throws_ok(
+  format(
+    $sql$INSERT INTO public.zahlungen (period_id, family_id, betrag_rappen, bezahlt_am)
+         VALUES ('%s', '%s', 1000, current_date)$sql$,
+    pg_temp.id('period_offen'), pg_temp.id('family_a')
+  ),
+  'P0001',
+  'eine Zahlung für eine offene Periode wird abgelehnt'
+);
+
+-- 12. Zahlung für eine abgeschlossene Periode geht.
+SELECT lives_ok(
+  format(
+    $sql$INSERT INTO public.zahlungen (period_id, family_id, betrag_rappen, bezahlt_am)
+         VALUES ('%s', '%s', 1000, current_date)$sql$,
+    pg_temp.id('period_alt'), pg_temp.id('family_a')
+  ),
+  'eine Zahlung für eine abgeschlossene Periode wird gespeichert'
+);
+
+-- 13. Periode mit bestätigter Zahlung kann nicht wieder geöffnet werden.
+SELECT set_config('hauswart.grund', 'Test', true);
+SELECT throws_ok(
+  format($sql$UPDATE public.periods SET status = 'offen' WHERE id = '%s'$sql$, pg_temp.id('period_alt')),
+  'P0001',
+  'eine Periode mit bestätigter Zahlung kann nicht wieder geöffnet werden'
 );
 
 SELECT * FROM finish();

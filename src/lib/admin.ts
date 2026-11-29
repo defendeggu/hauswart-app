@@ -1,5 +1,5 @@
 import { supabase } from "./supabaseClient";
-import type { Activity, Einheit, Entry, Period } from "./entries";
+import type { Activity, Einheit, Entry, Period, Zahlung } from "./entries";
 import type { Rolle } from "./auth";
 
 export interface Family {
@@ -222,5 +222,24 @@ export async function fetchSiedlung(): Promise<string> {
 
 export async function saveSiedlung(siedlung: string) {
   const { error } = await supabase.from("einstellungen").update({ siedlung }).eq("id", true);
+  if (error) throw error;
+}
+
+export async function fetchZahlungen(periodId: string): Promise<Zahlung[]> {
+  const { data, error } = await supabase
+    .from("zahlungen")
+    .select("id, period_id, family_id, betrag_rappen, bezahlt_am, bemerkung")
+    .eq("period_id", periodId);
+  if (error) throw error;
+  return data as Zahlung[];
+}
+
+export async function confirmZahlung(input: Omit<Zahlung, "id">) {
+  const { error } = await supabase.from("zahlungen").insert(input);
+  if (error) throw error;
+}
+
+export async function deleteZahlung(id: string) {
+  const { error } = await supabase.from("zahlungen").delete().eq("id", id);
   if (error) throw error;
 }

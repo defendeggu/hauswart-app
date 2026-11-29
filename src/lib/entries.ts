@@ -39,6 +39,15 @@ export interface Entry {
   periods: Pick<Period, "name" | "status" | "von" | "bis" | "stundensatz_chf"> | null;
 }
 
+export interface Zahlung {
+  id: string;
+  period_id: string;
+  family_id: string;
+  betrag_rappen: number;
+  bezahlt_am: string;
+  bemerkung: string | null;
+}
+
 export interface NewEntryInput {
   family_id: string;
   erfasst_von: string;
@@ -83,6 +92,21 @@ export async function createEntry(input: NewEntryInput): Promise<void> {
   if (error) throw error;
 }
 
+/** Mehrere Einträge in einem Request: entweder alle oder keiner. */
+export async function createEntries(inputs: NewEntryInput[]): Promise<void> {
+  const { error } = await supabase.from("entries").insert(inputs);
+  if (error) throw error;
+}
+
+export async function fetchMyZahlungen(familyId: string): Promise<Zahlung[]> {
+  const { data, error } = await supabase
+    .from("zahlungen")
+    .select("id, period_id, family_id, betrag_rappen, bezahlt_am, bemerkung")
+    .eq("family_id", familyId);
+  if (error) throw error;
+  return data as Zahlung[];
+}
+
 export async function updateEntry(
   id: string,
   input: Pick<
@@ -106,12 +130,16 @@ export function nachtragsfristEnde(periodeBis: string): Date {
   return ende;
 }
 
+/** Datum als "yyyy-mm-dd" in der Zeitzone des Geräts (nicht UTC wie toISOString). */
+export function isoDateLocal(date: Date): string {
+  const jahr = date.getFullYear();
+  const monat = String(date.getMonth() + 1).padStart(2, "0");
+  const tag = String(date.getDate()).padStart(2, "0");
+  return `${jahr}-${monat}-${tag}`;
+}
+
 export function heuteIso(): string {
   // "Heute" aus Sicht des Geräts; massgeblich für die Regel ist ohnehin der
   // entries_before_write-Trigger in Europe/Zurich auf dem Server.
-  const now = new Date();
-  const jahr = now.getFullYear();
-  const monat = String(now.getMonth() + 1).padStart(2, "0");
-  const tag = String(now.getDate()).padStart(2, "0");
-  return `${jahr}-${monat}-${tag}`;
+  return isoDateLocal(new Date());
 }

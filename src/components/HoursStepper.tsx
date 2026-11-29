@@ -18,12 +18,14 @@ export function HoursStepper({ value, onChange }: HoursStepperProps) {
   const current = value ?? 0;
 
   return (
-    <div>
+    <div role="group" aria-label="Dauer in Stunden">
+      <span className="mb-1 block text-sm font-medium text-slate-700">Dauer in Stunden</span>
       <div className="grid grid-cols-5 gap-2">
         {SCHNELLWAHL.map((stunden) => (
           <button
             key={stunden}
             type="button"
+            aria-pressed={value === stunden}
             onClick={() => onChange(stunden)}
             className={`h-12 rounded-lg border text-sm font-medium transition ${
               value === stunden
@@ -31,7 +33,7 @@ export function HoursStepper({ value, onChange }: HoursStepperProps) {
                 : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
             }`}
           >
-            {stunden}
+            {stunden} h
           </button>
         ))}
       </div>

@@ -157,6 +157,15 @@ function drawAbrechnung(doc: JsPdf, autoTable: AutoTable, a: Abrechnung, siedlun
     styles: { ...tableStyles.styles, fontSize: 10 },
   });
 
+  if (a.ausbezahltAm) {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(10);
+    doc.setTextColor(...TEAL);
+    doc.text(`Ausbezahlt am ${formatDate(a.ausbezahltAm)}`, MARGIN, lastY(doc) + 8);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(0);
+  }
+
   const visumY = ensureSpace(doc, lastY(doc) + 20, 30);
   doc.setFontSize(9);
   doc.setTextColor(80);

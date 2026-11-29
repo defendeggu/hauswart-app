@@ -20,6 +20,8 @@ export interface Abrechnung {
   auslagen: NamedAmount[]; // value in Rappen
   auslagenRappen: number;
   totalRappen: number;
+  /** Datum der bestätigten Auszahlung (yyyy-mm-dd), falls schon ausbezahlt. */
+  ausbezahltAm?: string;
 }
 
 function sumBy(entries: Entry[], key: (e: Entry) => string, value: (e: Entry) => number | null): NamedAmount[] {

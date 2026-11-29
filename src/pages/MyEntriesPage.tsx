@@ -3,9 +3,12 @@ import { useAuth } from "../lib/auth";
 import {
   deleteEntry,
   fetchMyEntries,
+  fetchMyZahlungen,
+  isoDateLocal,
   heuteIso,
   nachtragsfristEnde,
   type Entry,
+  type Zahlung,
 } from "../lib/entries";
 import { friendlyErrorMessage } from "../lib/errors";
 import { formatChf, formatDate, formatHours } from "../lib/format";
@@ -90,12 +93,18 @@ export function MyEntriesPage() {
   const familyId = profile!.family_id!;
 
   const [entries, setEntries] = useState<Entry[] | null>(null);
+  const [zahlungen, setZahlungen] = useState<Zahlung[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Entry | null>(null);
 
   async function reload() {
     try {
-      setEntries(await fetchMyEntries(familyId));
+      const [nextEntries, nextZahlungen] = await Promise.all([
+        fetchMyEntries(familyId),
+        fetchMyZahlungen(familyId),
+      ]);
+      setEntries(nextEntries);
+      setZahlungen(nextZahlungen);
     } catch (err) {
       setError(friendlyErrorMessage(err as { message?: string }));
     }
@@ -138,6 +147,7 @@ export function MyEntriesPage() {
         {periodGroups.map((group) => {
           const guthabenRappen = group.stundenRappen + group.auslagenRappen;
           const istAbgelaufenOffen = group.status === "offen" && group.bis < heuteIso();
+          const zahlung = zahlungen.find((z) => z.period_id === group.periodId);
 
           return (
             <section key={group.periodId}>
@@ -161,7 +171,14 @@ export function MyEntriesPage() {
 
               {istAbgelaufenOffen && (
                 <p className="mt-1 text-xs text-amber-700">
-                  Nachträge möglich bis {formatDate(nachtragsfristEnde(group.bis).toISOString().slice(0, 10))}.
+                  Nachträge möglich bis {formatDate(isoDateLocal(nachtragsfristEnde(group.bis)))}.
+                </p>
+              )}
+
+              {zahlung && (
+                <p className="mt-1 text-xs font-medium text-teal-700">
+                  Ausbezahlt am {formatDate(zahlung.bezahlt_am)}: {formatChf(zahlung.betrag_rappen)}
+                  {zahlung.bemerkung && <span className="font-normal text-slate-500"> · {zahlung.bemerkung}</span>}
                 </p>
               )}
 

@@ -11,7 +11,7 @@ import {
   type Family,
 } from "../../lib/admin";
 import { summarizeByFamily } from "../../lib/billing";
-import { heuteIso, nachtragsfristEnde, type Period } from "../../lib/entries";
+import { heuteIso, isoDateLocal, nachtragsfristEnde, type Period } from "../../lib/entries";
 import { friendlyErrorMessage } from "../../lib/errors";
 import { formatChf, formatDate, formatHours, parseDecimal } from "../../lib/format";
 import { useLoad } from "../../lib/useLoad";
@@ -27,13 +27,6 @@ import {
 } from "../../components/ui";
 
 const TYP_LABEL: Record<Period["typ"], string> = { monat: "Monat", quartal: "Quartal", jahr: "Jahr" };
-
-function isoDate(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
 
 type Dialog =
   | { kind: "close"; period: Period }
@@ -94,7 +87,7 @@ export function AdminPeriodsPage() {
             {periods.map((period) => {
               const offen = period.status === "offen";
               const vorbei = period.bis < heute;
-              const frist = isoDate(nachtragsfristEnde(period.bis));
+              const frist = isoDateLocal(nachtragsfristEnde(period.bis));
               const bereit = offen && frist < heute;
               const typAenderbar = period.id === latestId && period.von > heute;
 
@@ -177,7 +170,7 @@ export function AdminPeriodsPage() {
         <CloseDialog
           period={dialog.period}
           families={data.data.families}
-          fristEnde={isoDate(nachtragsfristEnde(dialog.period.bis))}
+          fristEnde={isoDateLocal(nachtragsfristEnde(dialog.period.bis))}
           onClose={() => setDialog(null)}
           onDone={done}
         />

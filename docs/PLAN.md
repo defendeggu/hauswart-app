@@ -120,6 +120,10 @@ Row Level Security). Kein eigener Server, Gratis-Plan reicht für 7 Familien,
   `dauer_h` **oder** `betrag_chf`, bemerkung, admin_kommentar, created_at,
   updated_at
 - `audit_log` – wer hat wann was geändert (per Trigger)
+- `zahlungen` – period_id, family_id, betrag_rappen, bezahlt_am,
+  bestaetigt_von, bemerkung. Höchstens eine pro Familie und Periode, nur für
+  abgeschlossene Perioden. Eine Periode mit Zahlungen kann nicht wieder
+  geöffnet werden (zuerst Zahlung zurücknehmen).
 
 **Jahresauswertung für die GV:** kein eigenes Tabellen-Feld, sondern eine
 Abfrage, die `entries` unabhängig vom gewählten Periodentyp nach Kalenderjahr
@@ -151,9 +155,10 @@ Total.
   «Passwort vergessen» – bei Bedarf wendet sich die Familie an den Admin.
   Eingeloggt kann jeder sein Passwort selbst ändern (z.B. das
   Initial-Passwort ersetzen).
-- **Erfassen:** Datum (Standard: heute), Tätigkeit als grosse Kacheln, dann
-  je nach Einheit Dauer (Schnellwahl 0.5 / 1 / 1.5 / 2 / 3 h und +/–) oder
-  Betrag in Franken, Bemerkung
+- **Erfassen:** Datum (Standard: heute), eine oder mehrere Tätigkeiten als
+  grosse Kacheln, dann pro Tätigkeit je nach Einheit Dauer (Schnellwahl
+  0.5 / 1 / 1.5 / 2 / 3 h und +/–) oder Betrag in Franken, Bemerkung; alles
+  wird mit einem Klick gespeichert
 - **Meine Einträge:** Liste nach Periode und Monat, Summe der Stunden, der
   Auslagen und des Guthabens in Franken, Hinweis «abgeschlossen» bei alten
   Perioden
@@ -177,6 +182,9 @@ Total.
   ein ganzes Kalenderjahr, unabhängig vom gewählten Periodentyp.
 - **Export:** CSV und Excel, PDF-Abrechnung pro Familie und
   PDF-Jahresbericht für die GV
+- **Auszahlungen:** nach dem Periodenabschluss pro Familie bestätigen, dass
+  das Guthaben ausbezahlt wurde (Datum, Betrag, Bemerkung). Die Familie sieht
+  das unter «Meine Einträge», die PDF-Abrechnung zeigt es an.
 - **Audit-Log** ansehen
 
 ### Ablauf Periodenabschluss
@@ -185,6 +193,7 @@ Total.
 2. Der Verwalter prüft die Übersicht und korrigiert Auffälliges mit
    Kommentar.
 3. Er schliesst die Periode ab und exportiert die Abrechnungen.
+4. Nach der Auszahlung bestätigt er sie pro Familie im Tab «Abrechnung».
 
 ### Ablauf GV-Jahresauswertung (März/April)
 1. Verwalter öffnet den Jahresbericht für das abgelaufene Kalenderjahr.

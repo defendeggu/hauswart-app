@@ -25,7 +25,7 @@ Aktuelle Version siehe `package.json` bzw. Fusszeile der App (SemVer).
 ## Funktionen
 
 - **Familien (Rolle hauswart):** Login per Benutzername, Stunden und Auslagen
-  erfassen, eigene Einträge nach Periode/Monat mit Guthaben, Bearbeiten und
+  erfassen (auch mehrere Tätigkeiten auf einmal), Auszahlungen sehen, eigene Einträge nach Periode/Monat mit Guthaben, Bearbeiten und
   Löschen in offenen Perioden, Passwort ändern, 2FA freiwillig. Als App auf
   iPhone/Android installierbar.
 - **Admins (Verwalter, Entwickler):** Übersicht pro Periode, alle Einträge
@@ -33,7 +33,7 @@ Aktuelle Version siehe `package.json` bzw. Fusszeile der App (SemVer).
   pflegen, Logins mit Initial-Passwort anlegen, Passwort und 2FA
   zurücksetzen, Logins sperren, Perioden abschliessen/wieder öffnen,
   Stundensatz ändern, Audit-Log, Export (CSV/Excel), PDF-Abrechnungen und
-  Jahresbericht für die GV. 2FA ist Pflicht.
+  Jahresbericht für die GV, Auszahlungen bestätigen. 2FA ist Pflicht.
 - Darstellung hell, dunkel oder wie das Gerät (Umschalter in der Fusszeile).
 - Echte Namen stehen nur in der Datenbank, nie im Repo.
 
