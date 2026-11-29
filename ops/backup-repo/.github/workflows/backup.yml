@@ -1,0 +1,87 @@
+# Wöchentliches, verschlüsseltes Backup der Supabase-Datenbank.
+# Läuft im privaten Repo hauswart-app-backup (Quelle: hauswart-app/ops/backup-repo).
+# Secrets im Backup-Repo:
+#   SUPABASE_DB_URL    Verbindung "Session pooler" (IPv4, Port 5432) inkl. Passwort
+#   BACKUP_PASSPHRASE  Passphrase für die Verschlüsselung (auch in KeePassXC!)
+name: Backup
+
+on:
+  schedule:
+    - cron: "30 2 * * 0" # Sonntag 02:30 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Datenbank dumpen (Rollen, Schema, Daten)
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/dump"
+          # Gleiche Supabase-CLI-Version wie im App-Repo; sie wählt pg_dump
+          # passend zur Postgres-Version des Projekts.
+          npx --yes supabase@3.2.0 db dump --db-url "$DB_URL" -f "$RUNNER_TEMP/dump/roles.sql" --role-only
+          npx --yes supabase@3.2.0 db dump --db-url "$DB_URL" -f "$RUNNER_TEMP/dump/schema.sql"
+          npx --yes supabase@3.2.0 db dump --db-url "$DB_URL" -f "$RUNNER_TEMP/dump/data.sql" --use-copy --data-only
+
+      - name: Dump prüfen
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/dump"
+          ls -l
+          for f in roles.sql schema.sql data.sql; do
+            test -s "$f" || { echo "::error::$f ist leer"; exit 1; }
+          done
+          size=$(stat -c %s data.sql)
+          if [ "$size" -lt 5000 ]; then
+            echo "::error::data.sql ist verdächtig klein ($size Bytes)"; exit 1
+          fi
+          # Stammdaten und Logins müssen immer enthalten sein.
+          grep -Eq 'COPY "?public"?\."?activities"?' data.sql || { echo "::error::Tätigkeiten fehlen im Dump"; exit 1; }
+          grep -Eq 'COPY "?auth"?\."?users"?' data.sql || { echo "::error::Logins (auth.users) fehlen im Dump"; exit 1; }
+          grep -Eq 'CREATE TABLE.*"?public"?\."?entries"?' schema.sql || { echo "::error::Tabelle entries fehlt im Schema"; exit 1; }
+
+      - name: Verschlüsseln
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          test -n "$BACKUP_PASSPHRASE" || { echo "::error::BACKUP_PASSPHRASE fehlt"; exit 1; }
+          name="hauswart-$(date -u +%Y-%m-%d).tar.gz.gpg"
+          mkdir -p backups
+          tar -czf "$RUNNER_TEMP/backup.tar.gz" -C "$RUNNER_TEMP/dump" .
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 -o "backups/$name" "$RUNNER_TEMP/backup.tar.gz"
+          # Gegenprobe: lässt sich die Datei wieder entschlüsseln?
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 \
+            --decrypt "backups/$name" | tar -tzf - > /dev/null
+          rm -rf "$RUNNER_TEMP/dump" "$RUNNER_TEMP/backup.tar.gz"
+          echo "BACKUP_FILE=$name" >> "$GITHUB_ENV"
+
+      - name: Alte Backups aufräumen (die neusten 52 bleiben)
+        run: |
+          ls -1 backups/hauswart-*.tar.gz.gpg | sort -r | tail -n +53 | xargs -r git rm -q --
+
+      - name: Committen und pushen
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add backups/
+          git commit -m "Backup $BACKUP_FILE"
+          git push

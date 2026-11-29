@@ -20,14 +20,17 @@ Aktuelle Version siehe `package.json` bzw. Fusszeile der App (SemVer).
 - **M3** Admin-Bereich: Übersicht, Einträge, Familien, Tätigkeiten, Logins – erledigt
 - **M4** 2FA (Pflicht für Admins), Perioden abschliessen/wieder öffnen, Stundensatz, Audit-Log – erledigt
 - **M5** Export CSV/Excel, PDF-Abrechnung pro Familie, Sammel-PDF, Jahresbericht für die GV – erledigt
-- M6–M7: siehe [docs/PLAN.md](docs/PLAN.md) Abschnitt 9
+- **M6** Keep-alive, verschlüsseltes Backup, Betriebsanleitung, Anleitung für die Familien – erledigt (Import der Google-Forms-Daten entfällt)
+- Zusätzlich: Dunkelmodus, Auszahlungen bestätigen, mehrere Tätigkeiten auf einmal erfassen
+- M7 (optional): siehe [docs/PLAN.md](docs/PLAN.md) Abschnitt 9
 
 ## Funktionen
 
 - **Familien (Rolle hauswart):** Login per Benutzername, Stunden und Auslagen
-  erfassen (auch mehrere Tätigkeiten auf einmal), Auszahlungen sehen, eigene Einträge nach Periode/Monat mit Guthaben, Bearbeiten und
-  Löschen in offenen Perioden, Passwort ändern, 2FA freiwillig. Als App auf
-  iPhone/Android installierbar.
+  erfassen (auch mehrere Tätigkeiten auf einmal), eigene Einträge nach
+  Periode/Monat mit Guthaben, Bearbeiten und Löschen in offenen Perioden,
+  Auszahlungen sehen, Passwort ändern, 2FA freiwillig. Als App auf
+  iPhone/Android installierbar. Kurzanleitung: [docs/ANLEITUNG.md](docs/ANLEITUNG.md).
 - **Admins (Verwalter, Entwickler):** Übersicht pro Periode, alle Einträge
   filtern/korrigieren/nachtragen (mit Kommentar), Familien und Tätigkeiten
   pflegen, Logins mit Initial-Passwort anlegen, Passwort und 2FA
@@ -100,6 +103,128 @@ where user_id = (select id from auth.users where email = '<e-mail des admins>');
 ```
 
 Danach anmelden und die 2FA neu einrichten.
+
+## Betrieb
+
+### Logins
+
+Alles im Admin-Bereich unter *Logins*:
+
+- **Neue Familie:** unter *Familien* anlegen, dann unter *Logins* ein
+  Hauswart-Login mit Benutzername anlegen. Das Initial-Passwort wird einmal
+  angezeigt – persönlich weitergeben. Die Familie ändert es unter *Konto*.
+- **Person einer Familie wechselt:** altes Login *sperren*, dann ein neues
+  Login für dieselbe Familie anlegen. Die Einträge bleiben bei der Familie.
+- **Passwort vergessen:** *Passwort zurücksetzen* erzeugt ein neues.
+- **Handy mit 2FA verloren:** *2FA zurücksetzen* (siehe auch Abschnitt 2FA).
+- **Weiterer Admin:** Login mit Rolle *Admin* und echter E-Mail anlegen. Beim
+  ersten Login richtet er die 2FA ein.
+
+### Perioden und Abrechnung
+
+- Unter *Perioden*: Nach Periodenende 30 Tage Nachtragsfrist, danach „bereit
+  zum Abschliessen". Abschliessen macht die Periode schreibgeschützt; wieder
+  öffnen nur mit Begründung (Audit-Log).
+- **Stundensatz ändern:** unter *Perioden → Satz ändern*, nur für offene
+  Perioden. Die nächste Periode ist meist schon angelegt und behält ihren
+  Satz – bei Bedarf dort ebenfalls ändern.
+- Unter *Abrechnung*: PDF pro Familie, Sammel-PDF, Jahresbericht für die GV.
+  Nach der Auszahlung pro Familie *Zahlung bestätigen*. Eine Periode mit
+  Zahlungen lässt sich erst nach *Zurücknehmen* wieder öffnen.
+
+### Keep-alive
+
+Supabase pausiert Gratis-Projekte nach 7 Tagen ohne Aktivität. Dagegen
+läuft alle 3 Tage der Workflow *Keep-alive* im privaten Repo
+[hauswart-app-backup](https://github.com/defendeggu/hauswart-app-backup) (ruft
+die Datenbankfunktion `keepalive()` auf, die nur die Uhrzeit liefert).
+
+Die Workflows liegen im Backup-Repo, weil GitHub geplante Workflows nach 60
+Tagen ohne Commit abschaltet und das Backup dort jede Woche committet. Die
+Quelle steht hier unter [ops/backup-repo/](ops/backup-repo/); Änderungen
+dort machen und ins Backup-Repo kopieren.
+
+Zusätzliche Absicherung auf einem eigenen Server per Cronjob:
+[ops/keepalive.sh](ops/keepalive.sh) (Anleitung im Skript).
+
+Falls das Projekt trotzdem pausiert ist: im Supabase-Dashboard *Restore
+project* klicken; die Daten bleiben erhalten.
+
+### Backup
+
+Jeden Sonntag 02:30 UTC erstellt der Workflow *Backup* im Backup-Repo einen
+Dump (Rollen, Schema, Daten inkl. Logins), verschlüsselt ihn mit AES-256 und
+legt ihn als `backups/hauswart-JJJJ-MM-TT.tar.gz.gpg` ab (die neusten 52
+bleiben). Der Job schlägt fehl, wenn der Dump unvollständig aussieht – GitHub
+schickt dann eine Mail. Manuell starten: im Backup-Repo unter *Actions →
+Backup → Run workflow*.
+
+Secrets im Backup-Repo:
+
+- `SUPABASE_DB_URL` – Verbindung „Session pooler":
+  `postgresql://postgres.<ref>:<db-passwort>@aws-0-eu-central-2.pooler.supabase.com:5432/postgres`
+- `BACKUP_PASSPHRASE` – Passphrase der Verschlüsselung. **Steht in
+  KeePassXC; ohne sie sind die Backups wertlos.**
+
+Wird das Datenbank-Passwort in Supabase geändert, `SUPABASE_DB_URL` im
+Backup-Repo nachführen (`gh secret set SUPABASE_DB_URL --repo
+defendeggu/hauswart-app-backup`).
+
+### Backup zurückspielen
+
+Am sichersten in ein **neues, leeres** Supabase-Projekt (das alte bleibt zum
+Vergleich bestehen). Benötigt `psql` in Version 17 (oder Docker).
+
+```bash
+# 1. Neuestes Backup aus dem Backup-Repo holen und entschlüsseln
+gpg --decrypt hauswart-JJJJ-MM-TT.tar.gz.gpg > backup.tar.gz   # Passphrase aus KeePassXC
+mkdir backup && tar -xzf backup.tar.gz -C backup && cd backup
+
+# 2. In das neue Projekt einspielen (Session-pooler-URL des NEUEN Projekts)
+psql --single-transaction --variable ON_ERROR_STOP=1   --file roles.sql --file schema.sql   --command 'SET session_replication_role = replica'   --file data.sql   --dbname "postgresql://postgres.<neuer-ref>:<passwort>@aws-0-eu-central-2.pooler.supabase.com:5432/postgres"
+
+# ohne lokales psql:
+# docker run --rm -it -v "$PWD:/b" -w /b postgres:17 psql ... (gleiche Argumente)
+```
+
+`SET session_replication_role = replica` schaltet die Trigger beim Einspielen
+ab – sonst würden z.B. Einträge in abgeschlossenen Perioden abgelehnt.
+
+Danach das neue Projekt in Betrieb nehmen:
+
+1. `npx supabase link --project-ref <neuer-ref>`, dann `npx supabase
+   migration repair --status applied <alle Migrationsnummern>` (das Schema
+   ist schon da), `npx supabase config push`, beide Edge Functions deployen.
+2. In GitHub die Variablen `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`
+   (App-Repo) und `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY` /
+   Secret `SUPABASE_DB_URL` (Backup-Repo) auf das neue Projekt umstellen,
+   Deploy neu starten.
+3. Anmelden und prüfen; Passwörter und 2FA der Benutzer bleiben gültig.
+
+### Supabase-Keys wechseln
+
+- **Publishable Key** (öffentlich): im Dashboard unter *Settings → API Keys*
+  einen neuen erzeugen, in GitHub `VITE_SUPABASE_ANON_KEY` (App-Repo) und
+  `SUPABASE_PUBLISHABLE_KEY` (Backup-Repo) ersetzen, Deploy neu starten,
+  dann den alten Key löschen. Ein eigener Keep-alive-Cronjob braucht den
+  neuen Key ebenfalls.
+- **Secret Key / service_role:** wird nur von den Edge Functions genutzt und
+  dort von Supabase automatisch gesetzt. Nach einem Wechsel beide Functions
+  neu deployen.
+- **Datenbank-Passwort:** siehe Abschnitt Backup (`SUPABASE_DB_URL`).
+
+### Umzug auf eine eigene Domain
+
+1. DNS-Eintrag (CNAME) auf `defendeggu.github.io`, Domain unter *Settings →
+   Pages* eintragen, HTTPS erzwingen.
+2. Im App-Repo die Variable `VITE_BASE_PATH` auf `/` setzen (Build-Variable
+   im Deploy-Workflow `.github/workflows/deploy.yml` anpassen).
+3. In `supabase/config.toml` `site_url` auf die neue Adresse, `npx supabase
+   config push`.
+4. In `supabase/functions/_shared/cors.ts` die neue Adresse in
+   `ALLOWED_ORIGINS` ergänzen, beide Functions neu deployen.
+5. Die Familien legen die App neu auf den Startbildschirm und melden sich
+   einmal neu an.
 
 ## Lizenz
 

@@ -72,14 +72,17 @@ Row Level Security). Kein eigener Server, Gratis-Plan reicht für 7 Familien,
   mit App-Passwort) ist nur sinnvoll, falls die Admins selbst «Passwort
   vergessen» nutzen wollen – für den Go-live nicht zwingend erforderlich.
 - **Pausieren:** Supabase pausiert Gratis-Projekte, die 7 Tage lang zu wenig
-  Datenbank-Aktivität haben. → Eine GitHub Action fragt die Datenbank alle 3
-  Tage einmal ab (M6).
+  Datenbank-Aktivität haben. → Eine GitHub Action ruft alle 3 Tage die
+  Datenbankfunktion `keepalive()` auf (M6).
 - **Keep-alive schläft selbst ein:** GitHub schaltet zeitgesteuerte Workflows
-  in öffentlichen Repos ab, wenn 60 Tage lang nichts im Repo passiert. → Der
-  Keep-alive läuft zusätzlich als Cronjob auf einem eigenen Server (M6).
+  ab, wenn 60 Tage lang nichts im Repo committet wird. → Keep-alive und
+  Backup laufen im privaten Repo `hauswart-app-backup`, in das das Backup
+  jede Woche committet (Quelle in `ops/backup-repo/`). Optional zusätzlich
+  ein Cronjob auf einem eigenen Server (`ops/keepalive.sh`).
 - **Backups:** Der Gratis-Plan hat keine automatischen Backups. → Eine
-  GitHub Action macht wöchentlich einen `pg_dump` und verschlüsselt ihn.
-  Abgelegt wird er in einem **privaten** Repo `hauswart-app-backup` (M6).
+  GitHub Action im Repo `hauswart-app-backup` macht wöchentlich einen Dump
+  (Supabase CLI: Rollen, Schema, Daten inkl. Logins), verschlüsselt ihn mit
+  AES-256 und committet ihn dort (M6).
 - **Datenbank-Verbindung aus GitHub Actions:** Die direkte Verbindung zur
   Datenbank läuft nur über IPv6, die Runner von GitHub können nur IPv4. → Für
   `pg_dump` die Verbindung «Session pooler» (Port 5432) verwenden.
@@ -257,23 +260,21 @@ Total.
 | M3 | Admin: Übersicht, Einträge, Stammdaten, Logins | Verwalter kann arbeiten |
 | M4 | 2FA (TOTP), Periodenabschluss, Audit-Log | Sicherheitsniveau erreicht |
 | M5 | Export (CSV, Excel), PDF-Abrechnung, PDF-Jahresbericht für die GV | Abrechnung ohne Sheet |
-| M6 | Migration der Google-Forms-Daten, Keep-alive, Backup | Produktiv |
+| M6 | Keep-alive, Backup, Betriebs-README, Anleitung für die Familien (Import der Google-Forms-Daten entfällt) | Produktiv |
 | M7 (optional) | Offline-Erfassung, Erinnerung vor Periodenabschluss | Komfort |
 
 Nach jedem Meilenstein selbst auf Android **und** iPhone testen.
 
 ## 10. Migration und Einführung
 
-1. Antworten aus dem Google-Sheet als CSV exportieren.
-2. Das Import-Skript legt die vergangenen Perioden (Typ Quartal, wie bisher
-   abgerechnet) an, ordnet Familie und Tätigkeit zu und meldet nicht
-   zuordenbare Zeilen. Alle alten Perioden bekommen den Satz CHF 30.–.
-3. Bereits abgerechnete Perioden nach dem Import abschliessen.
-4. Admin legt für jede Familie Benutzername und Initial-Passwort an und
+Die bisherigen Daten aus dem Google-Formular werden **nicht** übernommen
+(Entscheid 2026-11-29); die App startet mit leeren Einträgen.
+
+1. Admin legt für jede Familie Benutzername und Initial-Passwort an und
    teilt es persönlich mit (kein Mailversand).
-5. Eine Familie testet zwei Wochen lang parallel zum Formular.
-6. Kurzanleitung (docs/ANLEITUNG.md) für die Familien.
-7. Stichtag auf einen Periodenanfang legen, ab dann Formular schliessen.
+2. Eine Familie testet zwei Wochen lang parallel zum Formular.
+3. Kurzanleitung (docs/ANLEITUNG.md) für die Familien.
+4. Stichtag auf einen Periodenanfang legen, ab dann Formular schliessen.
 
 **Später: Wechsel auf eine eigene Domain**
 
@@ -281,6 +282,8 @@ Nach jedem Meilenstein selbst auf Android **und** iPhone testen.
    den Pages-Einstellungen eintragen.
 2. Basis-Pfad der App von `/hauswart-app/` auf `/` umstellen (Variable
    `VITE_BASE_PATH`).
-3. In Supabase «Site URL» und die erlaubten Redirect-Adressen anpassen.
+3. In `supabase/config.toml` die `site_url` anpassen und `config push`;
+   in `supabase/functions/_shared/cors.ts` die neue Adresse erlauben und die
+   Functions neu deployen.
 4. Die Familien müssen die App neu auf den Startbildschirm legen und sich
    einmal neu anmelden.

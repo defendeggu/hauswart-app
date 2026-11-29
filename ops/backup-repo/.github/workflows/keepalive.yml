@@ -1,0 +1,30 @@
+# Keep-alive: Supabase pausiert Gratis-Projekte nach 7 Tagen ohne Aktivität.
+# Läuft im privaten Repo hauswart-app-backup (Quelle: hauswart-app/ops/backup-repo),
+# weil das wöchentliche Backup dort committet und GitHub geplante Workflows
+# deshalb nicht wegen Inaktivität abschaltet.
+# Variablen im Backup-Repo (öffentlich, keine Secrets):
+#   SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY
+name: Keep-alive
+
+on:
+  schedule:
+    - cron: "17 6 */3 * *" # alle 3 Tage
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Datenbank anfragen
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          curl --fail --silent --show-error --max-time 30 --retry 3 --retry-delay 20 \
+            -X POST "$SUPABASE_URL/rest/v1/rpc/keepalive" \
+            -H "apikey: $SUPABASE_KEY" -H "content-type: application/json" --data '{}'
+          echo

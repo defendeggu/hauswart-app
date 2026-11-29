@@ -81,4 +81,5 @@ supabase` verfügbar) und Docker Desktop lokal installiert und gestartet.
 - `supabase/seed.sql` – Testdaten nur für die lokale Entwicklung
 - `supabase/functions/` – Edge Functions
 - `docs/PLAN.md` – verbindlicher Plan
-- `docs/ANLEITUNG.md` – Kurzanleitung für die Familien (ab M6)
+- `docs/ANLEITUNG.md` – Kurzanleitung für die Familien
+- `ops/` – Betrieb: Workflows des Backup-Repos (`ops/backup-repo/`), Keep-alive-Skript
