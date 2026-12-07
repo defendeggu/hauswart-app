@@ -72,8 +72,8 @@ Row Level Security). Kein eigener Server, Gratis-Plan reicht für 7 Familien,
   mit App-Passwort) ist nur sinnvoll, falls die Admins selbst «Passwort
   vergessen» nutzen wollen – für den Go-live nicht zwingend erforderlich.
 - **Pausieren:** Supabase pausiert Gratis-Projekte, die 7 Tage lang zu wenig
-  Datenbank-Aktivität haben. → Eine GitHub Action ruft alle 3 Tage die
-  Datenbankfunktion `keepalive()` auf (M6).
+  Datenbank-Aktivität haben. → Eine GitHub Action ruft täglich die
+  Datenbankfunktion `keepalive()` auf, die einen Zeitstempel schreibt (M6).
 - **Keep-alive schläft selbst ein:** GitHub schaltet zeitgesteuerte Workflows
   ab, wenn 60 Tage lang nichts im Repo committet wird. → Keep-alive und
   Backup laufen im privaten Repo `hauswart-app-backup`, in das das Backup

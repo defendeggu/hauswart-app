@@ -2,10 +2,11 @@
 # Keep-alive für das Supabase-Projekt, zusätzlich zur GitHub Action im
 # Backup-Repo, z.B. als Cronjob auf einem eigenen Server:
 #
-#   17 7 */3 * *  /opt/hauswart/keepalive.sh >/dev/null 2>&1
+#   17 7 * * *  /opt/hauswart/keepalive.sh >/dev/null 2>&1
 #
-# Ruft nur die Funktion public.keepalive() auf (liefert die Uhrzeit, liest
-# keine Daten). URL und publishable Key sind öffentlich.
+# Ruft nur die Funktion public.keepalive() auf (schreibt einen Zeitstempel
+# in eine eigene Tabelle, liest keine Daten). URL und publishable Key sind
+# öffentlich.
 set -eu
 
 SUPABASE_URL="${SUPABASE_URL:-https://nhqwxeibjghomnxjvkch.supabase.co}"

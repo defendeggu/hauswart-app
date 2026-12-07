@@ -1,4 +1,5 @@
 # Keep-alive: Supabase pausiert Gratis-Projekte nach 7 Tagen ohne Aktivität.
+# Ruft public.keepalive() auf; die Funktion schreibt einen Zeitstempel.
 # Läuft im privaten Repo hauswart-app-backup (Quelle: hauswart-app/ops/backup-repo),
 # weil das wöchentliche Backup dort committet und GitHub geplante Workflows
 # deshalb nicht wegen Inaktivität abschaltet.
@@ -8,7 +9,9 @@ name: Keep-alive
 
 on:
   schedule:
-    - cron: "17 6 */3 * *" # alle 3 Tage
+    # Täglich: GitHub verschiebt geplante Läufe oft um Stunden oder lässt
+    # einzelne aus, Supabase pausiert nach 7 Tagen ohne Aktivität.
+    - cron: "17 6 * * *"
   workflow_dispatch:
 
 permissions:

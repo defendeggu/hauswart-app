@@ -135,9 +135,14 @@ Alles im Admin-Bereich unter *Logins*:
 ### Keep-alive
 
 Supabase pausiert Gratis-Projekte nach 7 Tagen ohne Aktivität. Dagegen
-läuft alle 3 Tage der Workflow *Keep-alive* im privaten Repo
-[hauswart-app-backup](https://github.com/defendeggu/hauswart-app-backup) (ruft
-die Datenbankfunktion `keepalive()` auf, die nur die Uhrzeit liefert).
+läuft täglich der Workflow *Keep-alive* im privaten Repo
+[hauswart-app-backup](https://github.com/defendeggu/hauswart-app-backup). Er ruft
+die Datenbankfunktion `keepalive()` auf, die einen Zeitstempel in die
+Tabelle `keepalive_pings` schreibt (echte Schreibaktivität; ein reiner
+Lesezugriff hat Supabase nicht gereicht). Täglich, weil GitHub geplante
+Läufe oft um Stunden verschiebt oder einzelne auslässt.
+
+Letzter Ping und Anzahl: im SQL Editor `select * from keepalive_pings;`.
 
 Die Workflows liegen im Backup-Repo, weil GitHub geplante Workflows nach 60
 Tagen ohne Commit abschaltet und das Backup dort jede Woche committet. Die
