@@ -161,7 +161,10 @@ Backup → Run workflow*.
 
 Secrets im Backup-Repo:
 
-- `SUPABASE_DB_URL` – Verbindung „Session pooler":
+- `SUPABASE_DB_URL` – das Datenbank-Passwort (aus KeePassXC). Die
+  Verbindung „Session pooler" baut der Workflow aus den Variablen
+  `SUPABASE_PROJECT_REF` und `SUPABASE_POOLER_HOST`. Alternativ darf hier die
+  ganze URL stehen:
   `postgresql://postgres.<ref>:<db-passwort>@aws-0-eu-central-2.pooler.supabase.com:5432/postgres`
 - `BACKUP_PASSPHRASE` – Passphrase der Verschlüsselung. **Steht in
   KeePassXC; ohne sie sind die Backups wertlos.**

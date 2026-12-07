@@ -1,8 +1,11 @@
 # Wöchentliches, verschlüsseltes Backup der Supabase-Datenbank.
 # Läuft im privaten Repo hauswart-app-backup (Quelle: hauswart-app/ops/backup-repo).
 # Secrets im Backup-Repo:
-#   SUPABASE_DB_URL    Verbindung "Session pooler" (IPv4, Port 5432) inkl. Passwort
+#   SUPABASE_DB_URL    Datenbank-Passwort ODER ganze URL "Session pooler"
+#                      (postgresql://postgres.<ref>:<pw>@<host>:5432/postgres)
 #   BACKUP_PASSPHRASE  Passphrase für die Verschlüsselung (auch in KeePassXC!)
+# Variablen im Backup-Repo (nicht geheim):
+#   SUPABASE_PROJECT_REF, SUPABASE_POOLER_HOST (z.B. aws-0-eu-central-2.pooler.supabase.com)
 name: Backup
 
 on:
@@ -31,8 +34,33 @@ jobs:
       - name: Datenbank dumpen (Rollen, Schema, Daten)
         env:
           DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
         run: |
           set -euo pipefail
+          # Beim Einfügen ins Secret rutschen leicht Leerzeichen oder ein
+          # Zeilenumbruch mit; die stören den Verbindungsaufbau.
+          DB_URL="$(printf '%s' "$DB_URL" | tr -d '\r\n' | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')"
+          test -n "$DB_URL" || { echo "::error::Secret SUPABASE_DB_URL ist leer"; exit 1; }
+          # Das Secret darf die ganze URL oder nur das Datenbank-Passwort
+          # enthalten; im zweiten Fall wird die URL aus den Variablen gebaut.
+          if [[ "$DB_URL" != postgresql://* ]]; then
+            echo "Secret enthält keine URL – wird als Datenbank-Passwort verwendet."
+            : "${PROJECT_REF:?Variable SUPABASE_PROJECT_REF fehlt}" "${POOLER_HOST:?Variable SUPABASE_POOLER_HOST fehlt}"
+            pw_enc="$(printf '%s' "$DB_URL" | python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.stdin.read(), safe=""))')"
+            echo "::add-mask::$pw_enc"
+            DB_URL="postgresql://postgres.${PROJECT_REF}:${pw_enc}@${POOLER_HOST}:5432/postgres"
+          fi
+          # Format prüfen, ohne das Passwort auszugeben.
+          check() { if eval "$2"; then echo "ok:     $1"; else echo "::error::Secret SUPABASE_DB_URL: $1"; bad=1; fi; }
+          bad=0
+          check "beginnt mit postgresql://"                '[[ "$DB_URL" == postgresql://* ]]'
+          check "Benutzer postgres.<projekt-ref>"          '[[ "$DB_URL" =~ ^postgresql://postgres\.[a-z0-9]{20}: ]]'
+          check "Host ...pooler.supabase.com:5432"         '[[ "$DB_URL" =~ @[a-z0-9-]+\.pooler\.supabase\.com:5432/postgres$ ]]'
+          check "keine Platzhalter-Klammern <>"            '[[ "$DB_URL" != *"<"* && "$DB_URL" != *">"* ]]'
+          check "keine Leerzeichen"                        '[[ "$DB_URL" != *" "* ]]'
+          check "genau ein @ (Sonderzeichen im Passwort URL-kodieren)" '[[ $(printf "%s" "$DB_URL" | tr -cd "@" | wc -c) -eq 1 ]]'
+          [ "$bad" -eq 0 ] || exit 1
           mkdir -p "$RUNNER_TEMP/dump"
           # Gleiche Supabase-CLI-Version wie im App-Repo; sie wählt pg_dump
           # passend zur Postgres-Version des Projekts.
