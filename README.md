@@ -136,11 +136,22 @@ Alles im Admin-Bereich unter *Logins*:
 
 Supabase pausiert Gratis-Projekte nach 7 Tagen ohne Aktivität. Dagegen
 läuft täglich der Workflow *Keep-alive* im privaten Repo
-[hauswart-app-backup](https://github.com/defendeggu/hauswart-app-backup). Er ruft
-die Datenbankfunktion `keepalive()` auf, die einen Zeitstempel in die
-Tabelle `keepalive_pings` schreibt (echte Schreibaktivität; ein reiner
-Lesezugriff hat Supabase nicht gereicht). Täglich, weil GitHub geplante
-Läufe oft um Stunden verschiebt oder einzelne auslässt.
+[hauswart-app-backup](https://github.com/defendeggu/hauswart-app-backup). Er
+meldet sich wie die App mit dem technischen Login
+`keepalive@hauswart.internal` an, ruft die Datenbankfunktion `keepalive()`
+auf (schreibt einen Zeitstempel in die Tabelle `keepalive_pings`), macht eine
+normale Tabellenabfrage und meldet sich wieder ab. Hintergrund: Reine
+Lese-Pings mit dem öffentlichen Key hat Supabase nicht als Aktivität gezählt
+(Warnung am 05.12.2026). Täglich, weil GitHub geplante Läufe oft um Stunden
+verschiebt oder einzelne auslässt.
+
+Das Keep-alive-Login hat kein Profil und sieht dank RLS keine Daten; es
+erscheint nicht unter *Logins*. Sein Passwort liegt nur als Secret
+`KEEPALIVE_PASSWORD` im Backup-Repo. Neues Passwort setzen: im
+Supabase-Dashboard unter *Authentication → Users* beim Benutzer
+`keepalive@hauswart.internal` ein neues Passwort setzen und das Secret
+nachführen (`gh secret set KEEPALIVE_PASSWORD --repo
+defendeggu/hauswart-app-backup`).
 
 Letzter Ping und Anzahl: im SQL Editor `select * from keepalive_pings;`.
 

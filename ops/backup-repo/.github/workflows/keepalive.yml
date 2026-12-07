@@ -1,10 +1,18 @@
 # Keep-alive: Supabase pausiert Gratis-Projekte nach 7 Tagen ohne Aktivität.
-# Ruft public.keepalive() auf; die Funktion schreibt einen Zeitstempel.
+# Reine Lese-Pings mit dem öffentlichen Key hat Supabase nicht als Aktivität
+# gezählt (Warnung am 05.12.2026 trotz Pings). Darum meldet sich der Job wie
+# die App mit einem eigenen Login an, schreibt über public.keepalive() einen
+# Zeitstempel und meldet sich wieder ab.
+#
+# Das Login "keepalive@hauswart.internal" hat kein Profil und damit dank RLS
+# keinerlei Zugriff auf Daten; es erscheint nicht in der Login-Liste der App.
+#
 # Läuft im privaten Repo hauswart-app-backup (Quelle: hauswart-app/ops/backup-repo),
 # weil das wöchentliche Backup dort committet und GitHub geplante Workflows
 # deshalb nicht wegen Inaktivität abschaltet.
-# Variablen im Backup-Repo (öffentlich, keine Secrets):
-#   SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY
+#
+# Variablen im Backup-Repo: SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, KEEPALIVE_EMAIL
+# Secret im Backup-Repo:    KEEPALIVE_PASSWORD
 name: Keep-alive
 
 on:
@@ -21,13 +29,40 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      SUPABASE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+      KEEPALIVE_EMAIL: ${{ vars.KEEPALIVE_EMAIL }}
+      KEEPALIVE_PASSWORD: ${{ secrets.KEEPALIVE_PASSWORD }}
     steps:
-      - name: Datenbank anfragen
-        env:
-          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-          SUPABASE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+      - name: Anmelden, pingen, abfragen, abmelden
         run: |
-          curl --fail --silent --show-error --max-time 30 --retry 3 --retry-delay 20 \
-            -X POST "$SUPABASE_URL/rest/v1/rpc/keepalive" \
-            -H "apikey: $SUPABASE_KEY" -H "content-type: application/json" --data '{}'
+          set -euo pipefail
+          curl_api() {
+            curl --fail --silent --show-error --max-time 30 --retry 3 --retry-delay 20 "$@"
+          }
+
+          # 1. Anmelden wie die App (Passwort-Login gegen Supabase Auth)
+          body=$(jq -n --arg e "$KEEPALIVE_EMAIL" --arg p "$KEEPALIVE_PASSWORD" '{email: $e, password: $p}')
+          token=$(curl_api -X POST "$SUPABASE_URL/auth/v1/token?grant_type=password" \
+            -H "apikey: $SUPABASE_KEY" -H "content-type: application/json" --data "$body" | jq -r '.access_token // empty')
+          test -n "$token" || { echo "::error::Anmeldung des Keep-alive-Logins fehlgeschlagen"; exit 1; }
+          echo "::add-mask::$token"
+          echo "Angemeldet."
+
+          # 2. Zeitstempel schreiben (public.keepalive)
+          echo -n "Ping: "
+          curl_api -X POST "$SUPABASE_URL/rest/v1/rpc/keepalive" \
+            -H "apikey: $SUPABASE_KEY" -H "Authorization: Bearer $token" \
+            -H "content-type: application/json" --data '{}'
           echo
+
+          # 3. Normale Tabellenabfrage wie die App (liefert dank RLS nichts)
+          curl_api "$SUPABASE_URL/rest/v1/activities?select=id&limit=1" \
+            -H "apikey: $SUPABASE_KEY" -H "Authorization: Bearer $token" > /dev/null
+          echo "Abfrage ok."
+
+          # 4. Abmelden, damit sich keine Sitzungen ansammeln
+          curl_api -X POST "$SUPABASE_URL/auth/v1/logout" \
+            -H "apikey: $SUPABASE_KEY" -H "Authorization: Bearer $token"
+          echo "Abgemeldet."
